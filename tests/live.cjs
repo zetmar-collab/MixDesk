@@ -22,6 +22,7 @@ const path = require('node:path');
   assert.ok(result.source.startsWith('mixdesk://audio/')); assert.equal(result.file,undefined);
   await page.evaluate(async source => { const a=document.getElementById('audio'); a.muted=true; a.src=source; await a.play(); },result.source);
   await page.waitForFunction(() => document.getElementById('audio').currentTime > 0.3, null, {timeout:20000});
+  await page.evaluate(id => window.mixdesk.call('player:activate',id),result.id);
   const duration = await page.evaluate(() => document.getElementById('audio').duration); assert.ok(duration > 0);
   await page.evaluate(() => { const a=document.getElementById('audio'); a.currentTime=60; });
   await page.waitForFunction(() => { const a=document.getElementById('audio'); return !a.seeking && a.currentTime > 60.2; },null,{timeout:20000});

@@ -27,6 +27,7 @@ function picture(value) {
   try { const u = new URL(value); return u.protocol === 'https:' ? u.href : ''; } catch { return ''; }
 }
 function normalize(item, kind = 'show') {
-  return { key: String(item.key || ''), url: String(item.url || ''), name: String(item.name || item.username || ''), username: String(item.username || ''), creator: String(item.user?.name || ''), image: picture(item.pictures?.large || item.pictures?.medium), duration: Number(item.audio_length) || 0, plays: Number(item.play_count) || 0, favorites: Number(item.favorite_count) || 0, tags: (item.tags || []).slice(0,3).map(t => String(t.name || '')), kind };
+  item = item && typeof item === 'object' ? item : {};
+  return { key: String(item.key || ''), url: String(item.url || ''), name: String(item.name || item.username || ''), username: String(item.username || ''), creator: String(item.user?.name || ''), image: picture(item.pictures?.large || item.pictures?.medium), duration: Number.isFinite(Number(item.audio_length)) ? Math.max(0, Number(item.audio_length)) : 0, plays: Number(item.play_count) || 0, favorites: Number(item.favorite_count) || 0, tags: (Array.isArray(item.tags) ? item.tags : []).slice(0,3).map(t => String(t?.name || '')), kind };
 }
 module.exports = { webUrl, username, apiUrl, normalize };

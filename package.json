@@ -1,7 +1,7 @@
 {
   "name": "mixdesk",
-  "version": "1.0.0",
-  "description": "Independent Mixcloud desktop player for Windows",
+  "version": "1.2.0",
+  "description": "Independent Mixcloud desktop player for Windows and Linux",
   "main": "electron/main.cjs",
   "author": "MixDesk contributors",
   "license": "MIT",
@@ -12,12 +12,20 @@
     "build": "electron-builder --win portable --x64",
     "pack": "electron-builder --dir --win --x64",
     "test:live": "node tests/live.cjs",
-    "build:msix": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-msix.ps1"
+    "build:msix": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-msix.ps1",
+    "check": "node scripts/check.cjs",
+    "test:features": "node tests/features.cjs",
+    "test:upgrade": "node tests/upgrade.cjs",
+    "build:win": "electron-builder --win portable --x64",
+    "build:linux": "electron-builder --linux AppImage deb --x64",
+    "pack:linux": "electron-builder --dir --linux --x64",
+    "prepare:linux": "node scripts/prepare-linux.cjs",
+    "test:linux": "node tests/linux-packaged.cjs"
   },
   "devDependencies": {
-    "electron": "44.3.0",
-    "electron-builder": "26.15.3",
-    "playwright": "1.63.0"
+    "electron": "44.11.3",
+    "electron-builder": "26.18.0",
+    "playwright": "1.65.0"
   },
   "build": {
     "appId": "pl.mixdesk.player",
@@ -35,24 +43,68 @@
     ],
     "win": {
       "target": "portable",
-      "icon": "assets/mixdesk.ico"
+      "icon": "assets/mixdesk.ico",
+      "extraResources": [
+        {
+          "from": "vendor/yt-dlp.exe",
+          "to": "yt-dlp.exe"
+        },
+        {
+          "from": "vendor",
+          "to": "licenses",
+          "filter": [
+            "THIRD-PARTY-NOTICES.txt",
+            "SHA256SUMS"
+          ]
+        }
+      ]
     },
     "portable": {
       "artifactName": "MixDesk.exe"
     },
     "extraResources": [
       {
-        "from": "vendor/yt-dlp.exe",
-        "to": "yt-dlp.exe"
-      },
-      {
         "from": "vendor",
         "to": "licenses",
         "filter": [
-          "*.txt",
-          "SHA256SUMS"
+          "LICENSE*.txt"
         ]
       }
-    ]
-  }
+    ],
+    "beforePack": "scripts/prepare-linux.cjs",
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "AudioVideo",
+      "icon": "assets/mixdesk.png",
+      "executableName": "mixdesk",
+      "artifactName": "MixDesk-${version}-${arch}.${ext}",
+      "maintainer": "MixDesk contributors",
+      "extraResources": [
+        {
+          "from": "vendor/linux-${arch}/yt-dlp",
+          "to": "yt-dlp"
+        },
+        {
+          "from": "vendor/linux-${arch}/SHA256SUMS",
+          "to": "licenses/SHA256SUMS-linux"
+        },
+        {
+          "from": "vendor/linux-${arch}/THIRD-PARTY-NOTICES.txt",
+          "to": "licenses/THIRD-PARTY-NOTICES-linux.txt"
+        }
+      ],
+      "syncDesktopName": true
+    }
+  },
+  "dependencies": {
+    "ipaddr.js": "2.5.0"
+  },
+  "overrides": {
+    "minimatch@>=7 <11": "11.0.8"
+  },
+  "homepage": "https://github.com/zetmar-collab/MixDesk",
+  "desktopName": "pl.mixdesk.player.desktop"
 }

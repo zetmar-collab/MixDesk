@@ -1,6 +1,7 @@
 param(
     [string]$CertificateThumbprint = '',
-    [switch]$SkipElectronPack
+    [switch]$SkipElectronPack,
+    [switch]$StoreOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,16 +32,18 @@ $sdk = 'C:\Program Files (x86)\Windows Kits\10\bin'
 $makeAppx = Get-ChildItem -LiteralPath $sdk -Directory | Where-Object { $_.Name -match '^\d+(\.\d+){3}$' } | Sort-Object { [version]$_.Name } -Descending | ForEach-Object {
     Join-Path $_.FullName 'x64\makeappx.exe'
 } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-$signTool = Join-Path (Split-Path -Parent (Split-Path -Parent $makeAppx)) 'x64\signtool.exe'
-if (-not $makeAppx -or -not (Test-Path -LiteralPath $signTool)) { throw 'Windows SDK MakeAppx and SignTool are required.' }
+if (-not $makeAppx) { throw 'Windows SDK MakeAppx and SignTool are required.' }
+$signTool = Join-Path (Split-Path -Parent $makeAppx) 'signtool.exe'
+
 
 $certs = @(Get-ChildItem Cert:\CurrentUser\My | Where-Object {
     $_.Subject -eq $expectedPublisher -and $_.HasPrivateKey -and $_.NotAfter -gt (Get-Date) -and
     ($_.EnhancedKeyUsageList.ObjectId -contains '1.3.6.1.5.5.7.3.3') -and
     (-not $CertificateThumbprint -or $_.Thumbprint -eq $CertificateThumbprint)
 } | Sort-Object NotAfter -Descending)
-if ($certs.Count -eq 0) { throw 'No installed code-signing certificate with the required publisher and private key was found.' }
-$cert = $certs[0]
+$cert = $null
+if (-not $StoreOnly -and $certs.Count -gt 0) { $cert = $certs[0] }
+if ($CertificateThumbprint -and -not $cert) { throw 'The requested signing certificate is unavailable.' }
 
 $unpacked = Join-Path $repo 'dist\win-unpacked'
 if (-not $SkipElectronPack) {
@@ -74,18 +77,23 @@ $signed = Join-Path $output "MixDesk_${version}_x64_TestSigned.msix"
 $makeAppxLog = Join-Path $output 'makeappx.log'
 & $makeAppx pack /o /h SHA256 /d $stage /p $unsigned *> $makeAppxLog
 if ($LASTEXITCODE -ne 0) { Get-Content -LiteralPath $makeAppxLog -Tail 25; throw 'MakeAppx failed.' }
-Copy-Item -LiteralPath $unsigned -Destination $signed -Force
-& $signTool sign /fd SHA256 /sha1 $cert.Thumbprint /s My /v $signed
-if ($LASTEXITCODE -ne 0) { throw 'SignTool could not sign the test package.' }
-& $signTool verify /pa /v $signed
-if ($LASTEXITCODE -ne 0) { throw 'Signature verification failed.' }
-
-$hashes = @($unsigned, $signed) | ForEach-Object {
+$artifacts = @($unsigned)
+if ($cert) {
+    if (-not (Test-Path -LiteralPath $signTool)) { throw 'SignTool is required to sign the test package.' }
+    Copy-Item -LiteralPath $unsigned -Destination $signed -Force
+    & $signTool sign /fd SHA256 /sha1 $cert.Thumbprint /s My /v $signed
+    if ($LASTEXITCODE -ne 0) { throw 'SignTool could not sign the test package.' }
+    & $signTool verify /pa /v $signed
+    if ($LASTEXITCODE -ne 0) { throw 'Signature verification failed.' }
+    $artifacts += $signed
+} else {
+    Write-Output 'Store package created without local test signing.'
+}
+$hashes = $artifacts | ForEach-Object {
     $hash = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  $(Split-Path -Leaf $_)"
 }
 $hashes | Set-Content -LiteralPath (Join-Path $output 'SHA256SUMS.txt') -Encoding ascii
 Remove-Item -LiteralPath $stage -Recurse -Force
 Write-Output "Store MSIX: $unsigned"
-Write-Output "Signed test MSIX: $signed"
-Write-Output "Signing certificate: $($cert.Thumbprint)"
+if ($cert) { Write-Output "Signed test MSIX: $signed"; Write-Output "Signing certificate: $($cert.Thumbprint)" }
